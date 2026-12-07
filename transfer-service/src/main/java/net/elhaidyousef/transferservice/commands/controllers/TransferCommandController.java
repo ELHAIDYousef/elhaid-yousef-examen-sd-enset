@@ -2,7 +2,9 @@ package net.elhaidyousef.transferservice.commands.controllers;
 
 import lombok.AllArgsConstructor;
 import net.elhaidyousef.transferservice.commands.commands.CreateTransferCommand;
+import net.elhaidyousef.transferservice.commands.commands.UpdateTransferStatusCommand;
 import net.elhaidyousef.transferservice.commands.dto.CreateTransferRequestDTO;
+import net.elhaidyousef.transferservice.commands.dto.UpdateTransferStatusRequestDTO;
 import org.axonframework.commandhandling.CommandExecutionException;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.eventsourcing.eventstore.EventStore;
@@ -30,6 +32,12 @@ public class TransferCommandController {
     public CompletableFuture<String> createTransfer(@RequestBody CreateTransferRequestDTO request) {
         return commandGateway.send(new CreateTransferCommand(UUID.randomUUID().toString(), request.getBeneficiaryId(),
                 request.getSourceRib(), request.getAmount(), request.getDescription(), request.getType()));
+    }
+
+    @PutMapping("/status/{id}")
+    public CompletableFuture<String> updateStatus(@PathVariable String id,
+                                                  @RequestBody UpdateTransferStatusRequestDTO request) {
+        return commandGateway.send(new UpdateTransferStatusCommand(id, request.getStatus()));
     }
 
     @GetMapping("/events/{id}")

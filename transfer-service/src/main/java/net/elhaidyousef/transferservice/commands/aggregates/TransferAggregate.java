@@ -1,11 +1,14 @@
 package net.elhaidyousef.transferservice.commands.aggregates;
 
 import net.elhaidyousef.transferservice.commands.commands.CreateTransferCommand;
+import net.elhaidyousef.transferservice.commands.commands.UpdateTransferStatusCommand;
 import net.elhaidyousef.transferservice.commands.exceptions.InsufficientBalanceException;
 import net.elhaidyousef.transferservice.commands.exceptions.InvalidAmountException;
+import net.elhaidyousef.transferservice.commands.exceptions.InvalidStatusTransitionException;
 import net.elhaidyousef.transferservice.enums.TransferStatus;
 import net.elhaidyousef.transferservice.enums.TransferType;
 import net.elhaidyousef.transferservice.events.TransferCreatedEvent;
+import net.elhaidyousef.transferservice.events.TransferStatusUpdatedEvent;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
@@ -62,6 +65,26 @@ public class TransferAggregate {
         this.sourceRib = event.getSourceRib();
         this.amount = event.getAmount();
         this.type = event.getType();
+        this.status = event.getStatus();
+    }
+
+    @CommandHandler
+    public void handle(UpdateTransferStatusCommand command) {
+        if (command.getStatus() == null) {
+            throw new IllegalArgumentException("Status is required");
+        }
+        TransferStatus next = command.getStatus();
+        if (!status.canTransitionTo(next)) {
+            throw new InvalidStatusTransitionException("Transition " + status + " -> " + next + " is not allowed");
+        }
+        if (next == TransferStatus.CANCELED && type == TransferType.INSTANT) {
+            throw new InvalidStatusTransitionException("An INSTANT transfer cannot be canceled");
+        }
+        AggregateLifecycle.apply(new TransferStatusUpdatedEvent(command.getId(), next));
+    }
+
+    @EventSourcingHandler
+    public void on(TransferStatusUpdatedEvent event) {
         this.status = event.getStatus();
     }
 
