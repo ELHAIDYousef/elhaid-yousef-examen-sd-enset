@@ -397,3 +397,78 @@ cp .env.example .env     # renseigner OPENAI_API_KEY
 ./deploy.sh
 docker compose ps
 ```
+
+## 9. Proposition de sécurité
+
+```mermaid
+flowchart LR
+    U[Utilisateur] -->|1. connexion OIDC + PKCE| KC[Keycloak]
+    KC -->|2. jeton JWT| NG[Angular]
+    NG -->|3. HTTPS + JWT| GW[gateway-service<br/>1er contrôle]
+    GW -->|JWT transmis| BS[beneficiary-service<br/>resource server]
+    GW -->|JWT transmis| TS[transfer-service<br/>resource server]
+    GW -->|JWT transmis| CB[chat-bot-service]
+    CB -->|JWT utilisateur, outils en lecture seule| BS
+    CB -->|JWT utilisateur, outils en lecture seule| TS
+    BS & TS -->|TLS + jeton d'accès| AX[Axon Server]
+    KC -.->|clés publiques JWK| GW
+```
+
+### 9.1 Authentification
+Un serveur d'identité **Keycloak** (OpenID Connect) authentifie les utilisateurs. L'application Angular utilise le flux **Authorization Code avec PKCE** (pas de secret dans le navigateur) et reçoit un **jeton JWT** signé, de courte durée, renouvelé par un *refresh token*. Les services restent *stateless* : aucun état de session côté serveur.
+
+### 9.2 Contrôle d'accès
+- **Passerelle = premier contrôle** : elle refuse toute requête sans JWT valide (signature, expiration, émetteur).
+- **Zéro confiance** : chaque micro-service est aussi un *resource server* OAuth2 et revalide le jeton ; on ne se fie pas au réseau interne.
+- **Rôles** : `CLIENT` et `ADMIN`. Un `CLIENT` gère **ses propres** bénéficiaires, crée et annule **ses** virements ; seul le côté banque (`ADMIN`) **exécute ou rejette** un virement. Les règles sont posées sur les méthodes avec `@PreAuthorize`.
+- **Propriété des données** : le jeton contient une revendication `clientId` ; les commandes et les requêtes sont filtrées par ce `clientId`, donc un client ne voit jamais les données d'un autre.
+
+### 9.3 Chatbot et MCP
+Le chatbot **transmet le jeton de l'utilisateur** aux serveurs MCP (l'autorisation MCP repose sur OAuth 2) : il ne peut lire que ce que l'utilisateur a le droit de lire. Les outils sont **en lecture seule** (aucune création, modification ni suppression), le comportement du modèle est borné par le **prompt système**, et un **rate limiting** sur la passerelle limite les abus et le coût des appels au LLM.
+
+### 9.4 Protection des communications
+- **HTTPS** obligatoire sur la passerelle, certificats gérés à ce niveau.
+- **TLS / mTLS** entre les services (ou un *service mesh*), pour chiffrer et authentifier chaque appel interne.
+- **Axon Server** : jeton d'accès (*access control*) et TLS sur le port gRPC 8124.
+- **Exposition minimale** : seuls la passerelle et le front sont publics ; les autres services vivent dans le réseau Docker interne. Eureka, Config Server et les endpoints Actuator sont protégés (authentification, ou non exposés).
+
+### 9.5 Secrets
+Le fichier `.env` n'est jamais versionné. En production : **Docker secrets** ou **Vault** (vu dans le cours Spring Cloud), et valeurs `{cipher}` chiffrées dans `config-repo`.
+
+### 9.6 Audit
+L'**Event Store** d'Axon conserve l'historique complet et immuable de chaque changement (qui, quoi, quand), ce qui donne un journal d'audit natif des bénéficiaires et des virements.
+
+Mise en œuvre prévue avec Keycloak si le temps le permet.
+
+## Lancer le projet
+
+**Avec Docker (tout en un) :**
+```bash
+cp .env.example .env      # renseigner OPENAI_API_KEY
+./deploy.sh               # build, images, déploiement, tests HTTP
+```
+
+**En local (développement) :**
+```bash
+docker compose up -d postgres pgadmin axonserver
+./mvnw -q -DskipTests package
+# depuis le dossier de chaque module, dans cet ordre :
+# discovery-service, config-service, beneficiary-service, transfer-service, gateway-service, chat-bot-service
+java -jar target/<module>-0.0.1-SNAPSHOT.jar
+cd frontend-angular && npm install && npx ng serve
+```
+
+| Élément | URL |
+|---|---|
+| Application Angular | http://localhost:4200 |
+| Passerelle (API) | http://localhost:8888 |
+| Eureka | http://localhost:8761 |
+| Config Server | http://localhost:9999/beneficiary-service/default |
+| Axon Server | http://localhost:8024 |
+| pgAdmin | http://localhost:5050 (`admin@enset.ma` / `admin`) |
+| Swagger | http://localhost:8081/swagger-ui.html, http://localhost:8082/swagger-ui.html |
+| PostgreSQL (hôte) | `localhost:5433` (`postgres` / `postgres`) |
+
+**Principaux endpoints (via la passerelle) :** `POST /commands/beneficiaries/create`, `GET /query/beneficiaries`, `POST /commands/transfers/create`, `PUT /commands/transfers/status/{id}`, `GET /query/transfers`, `GET /chat?query=`, `GET /chatStream?query=`.
+
+RIB valides : `012345678901234567890104`, `123456789012345678901234` (ce dernier a un solde simulé de 500 DH).
