@@ -28,6 +28,7 @@ services:
 
   axonserver:
     image: axoniq/axonserver
+    hostname: axonserver
     environment:
       AXONIQ_AXONSERVER_STANDALONE: "true"
       AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
@@ -37,6 +38,140 @@ services:
     volumes:
       - axon-data:/axonserver/data
       - axon-events:/axonserver/events
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8024'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  discovery-service:
+    build: ./discovery-service
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8761'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  config-service:
+    build: ./config-service
+    environment:
+      DISCOVERY_SERVICE_URL: http://discovery-service:8761/eureka
+      CONFIG_REPO: file:/config-repo
+    volumes:
+      - ./config-repo:/config-repo
+    ports:
+      - "9999:9999"
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9999'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  gateway-service:
+    build: ./gateway-service
+    environment:
+      DISCOVERY_SERVICE_URL: http://discovery-service:8761/eureka
+      CONFIG_SERVER_URL: http://config-service:9999
+    ports:
+      - "8888:8888"
+    depends_on:
+      config-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8888'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  beneficiary-service:
+    build: ./beneficiary-service
+    environment:
+      DISCOVERY_SERVICE_URL: http://discovery-service:8761/eureka
+      CONFIG_SERVER_URL: http://config-service:9999
+      DB_SERVER: postgres
+      DB_PORT: "5432"
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      AXON_SERVER: axonserver
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      axonserver:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8081'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  transfer-service:
+    build: ./transfer-service
+    environment:
+      DISCOVERY_SERVICE_URL: http://discovery-service:8761/eureka
+      CONFIG_SERVER_URL: http://config-service:9999
+      DB_SERVER: postgres
+      DB_PORT: "5432"
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      AXON_SERVER: axonserver
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      axonserver:
+        condition: service_healthy
+      config-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8082'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  chat-bot-service:
+    build: ./chat-bot-service
+    environment:
+      DISCOVERY_SERVICE_URL: http://discovery-service:8761/eureka
+      CONFIG_SERVER_URL: http://config-service:9999
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      BENEFICIARY_MCP_URL: http://beneficiary-service:8081
+      TRANSFER_MCP_URL: http://transfer-service:8082
+    ports:
+      - "8083:8083"
+    depends_on:
+      beneficiary-service:
+        condition: service_healthy
+      transfer-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8083'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  frontend:
+    build: ./frontend-angular
+    ports:
+      - "4200:80"
+    depends_on:
+      - gateway-service
 
 volumes:
   postgres-data:

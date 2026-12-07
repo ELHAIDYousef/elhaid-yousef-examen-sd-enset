@@ -385,3 +385,15 @@ npm install
 npx ng serve        # http://localhost:4200
 npx ng build
 ```
+
+## 8. DevOps : Docker, Docker Compose et pipeline
+
+- Un `Dockerfile` par service Java (`eclipse-temurin:21-jre`, copie du jar construit par Maven) ; `frontend-angular/Dockerfile` en deux étapes (build Node, puis `nginx:alpine` avec repli SPA dans `nginx.conf`).
+- `docker-compose.yml` démarre toute l'application : PostgreSQL (+ `postgres-init/` qui crée `beneficiary_db` et `transfer_db`), pgAdmin, Axon Server, discovery, config, gateway, beneficiary, transfer, chat-bot et frontend. Des *healthchecks* et `depends_on: condition: service_healthy` imposent l'ordre de démarrage. Les adresses sont passées par variables d'environnement (`DB_SERVER`, `AXON_SERVER`, `DISCOVERY_SERVICE_URL`, `CONFIG_SERVER_URL`, `BENEFICIARY_MCP_URL`, `TRANSFER_MCP_URL`, `CONFIG_REPO`). La clé `OPENAI_API_KEY` est lue dans `.env`.
+- `deploy.sh` est le pipeline (Docker seulement) : **1. build** Maven → **2. images** `docker compose build` → **3. déploiement** `docker compose up -d` → **4. tests HTTP** (Eureka, config, routes de la passerelle, création d'un bénéficiaire, frontend). Le script s'arrête en erreur si un test échoue.
+
+```bash
+cp .env.example .env     # renseigner OPENAI_API_KEY
+./deploy.sh
+docker compose ps
+```
