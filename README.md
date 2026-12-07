@@ -253,3 +253,52 @@ curl localhost:8081/query/beneficiaries
 curl "localhost:8081/query/beneficiaries/search?keyword=ala"
 ```
 RIB valides pour les tests : `012345678901234567890104` et `123456789012345678901234`.
+
+## 4. transfer-service (CQRS + Event Sourcing)
+
+Micro-service des virements, port **8082**, base PostgreSQL `transfer_db`. Même organisation que `beneficiary-service` : `commands/` (agrégat `TransferAggregate`, Event Store Axon Server) et `query/` (projection JPA).
+
+| Méthode | URL | Rôle |
+|---|---|---|
+| POST | `/commands/transfers/create` | Créer un virement (statut `PENDING`) |
+| PUT | `/commands/transfers/status/{id}` | Changer le statut (`{"status":"EXECUTED"}`) |
+| GET | `/commands/transfers/events/{id}` | Événements de l'agrégat |
+| GET | `/query/transfers` | Tous les virements |
+| GET | `/query/transfers/{id}` | Un virement |
+| GET | `/query/transfers/beneficiary/{beneficiaryId}` | Virements d'un bénéficiaire |
+| GET | `/query/transfers/status/{status}` | Virements dans un statut |
+
+**Règles à la création** (dans `TransferAggregate`) :
+- le **montant doit être strictement supérieur à 100 DH** (sinon `InvalidAmountException`) ;
+- le **solde du compte débité doit couvrir le montant** : la méthode privée `getAccountBalance` simule le service des comptes (10 000 DH par défaut, **500 DH** pour le RIB de démonstration `123456789012345678901234`) ; sinon `InsufficientBalanceException` ;
+- le statut initial est `PENDING` et la date est celle de la création.
+
+**Transitions de statut autorisées** (`TransferStatus.canTransitionTo`) :
+
+| De → Vers | Autorisé ? |
+|---|---|
+| `PENDING` → `EXECUTED` ou `REJECTED` | oui |
+| `PENDING` → `CANCELED` | oui, **seulement si le type est `NORMAL`** (un virement `INSTANT` ne peut pas être annulé) |
+| `EXECUTED`, `REJECTED`, `CANCELED` → tout | non (états finaux) |
+| un statut → le même statut | non |
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : création (montant > 100, solde suffisant)
+    PENDING --> EXECUTED : exécuter
+    PENDING --> REJECTED : rejeter
+    PENDING --> CANCELED : annuler (NORMAL seulement)
+    EXECUTED --> [*]
+    REJECTED --> [*]
+    CANCELED --> [*]
+```
+
+Une transition interdite renvoie **HTTP 400** avec un message clair (`Transition EXECUTED -> CANCELED is not allowed`).
+
+**Tests :**
+```bash
+curl -X POST localhost:8082/commands/transfers/create -H 'Content-Type: application/json' \
+  -d '{"beneficiaryId":"b1","sourceRib":"012345678901234567890104","amount":250,"description":"Loyer","type":"NORMAL"}'
+curl -X PUT localhost:8082/commands/transfers/status/{id} -H 'Content-Type: application/json' -d '{"status":"EXECUTED"}'
+curl localhost:8082/query/transfers/status/EXECUTED
+```
