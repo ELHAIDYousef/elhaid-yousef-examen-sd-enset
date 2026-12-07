@@ -1,0 +1,32 @@
+# Never committed
+examen-sd-agentique-plan.md
+CLAUDE-CODE-PROMPT.md
+README-Q2.md
+/*.pdf
+output.txt
+CLAUDE.md
+.claude/
+captures/
+
+# Secrets
+.env
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Java / Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+HELP.md
+*.log
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
