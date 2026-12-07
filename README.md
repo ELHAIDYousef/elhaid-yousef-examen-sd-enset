@@ -214,3 +214,42 @@ classDiagram
 |---|---|
 | beneficiary-service | `GetAllBeneficiariesQuery`, `GetBeneficiaryByIdQuery`, `SearchBeneficiariesQuery` |
 | transfer-service | `GetAllTransfersQuery`, `GetTransferByIdQuery`, `GetTransfersByBeneficiaryQuery`, `GetTransfersByStatusQuery` |
+
+## 3. beneficiary-service (CQRS + Event Sourcing)
+
+Micro-service des bénéficiaires, port **8081**. Le côté **écriture** (`commands/`) passe par l'agrégat `BeneficiaryAggregate` et l'Event Store d'**Axon Server** ; le côté **lecture** (`query/`) est une projection dans **PostgreSQL** (`beneficiary_db`). Les deux côtés ne s'importent jamais.
+
+**Infrastructure** (PostgreSQL, pgAdmin, Axon Server) :
+```bash
+docker compose up -d
+./mvnw -q -DskipTests package
+java -jar beneficiary-service/target/beneficiary-service-0.0.1-SNAPSHOT.jar
+```
+PostgreSQL est publié sur le port **5433** de la machine hôte, pgAdmin sur http://localhost:5050 (`admin@enset.ma` / `admin`), Axon Server sur http://localhost:8024.
+
+| Méthode | URL | Rôle |
+|---|---|---|
+| POST | `/commands/beneficiaries/create` | Créer un bénéficiaire (retourne l'identifiant) |
+| PUT | `/commands/beneficiaries/update/{id}` | Modifier un bénéficiaire |
+| DELETE | `/commands/beneficiaries/delete/{id}` | Supprimer un bénéficiaire |
+| GET | `/commands/beneficiaries/events/{id}` | Événements de l'agrégat |
+| GET | `/query/beneficiaries` | Tous les bénéficiaires |
+| GET | `/query/beneficiaries/{id}` | Un bénéficiaire (404 s'il n'existe pas) |
+| GET | `/query/beneficiaries/search?keyword=` | Recherche par nom ou prénom |
+
+**Règles métier** (dans `BeneficiaryAggregate`) :
+- `lastName`, `firstName` et `type` (`PHYSICAL` ou `LEGAL`) sont obligatoires ;
+- le **RIB** contient exactement 24 chiffres **et** est validé par la méthode privée `checkRibWithBankService`, qui simule le service REST de validation de la banque : la clé (2 derniers chiffres) doit valoir `97 - ((22 premiers chiffres × 100) mod 97)` ;
+- après une suppression, toute commande sur l'agrégat est refusée (`markDeleted`) ;
+- toute erreur métier renvoie **HTTP 400** avec le message.
+
+**Tests :**
+```bash
+curl -X POST localhost:8081/commands/beneficiaries/create -H 'Content-Type: application/json' \
+  -d '{"lastName":"Alaoui","firstName":"Sara","rib":"012345678901234567890104","type":"PHYSICAL"}'
+curl -X POST localhost:8081/commands/beneficiaries/create -H 'Content-Type: application/json' \
+  -d '{"lastName":"Alaoui","firstName":"Sara","rib":"012345678901234567890199","type":"PHYSICAL"}'   # RIB refusé
+curl localhost:8081/query/beneficiaries
+curl "localhost:8081/query/beneficiaries/search?keyword=ala"
+```
+RIB valides pour les tests : `012345678901234567890104` et `123456789012345678901234`.
