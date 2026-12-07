@@ -1,0 +1,35 @@
+<h2 class="mb-3">{{ title }}</h2>
+@if (error()) {
+  <div class="alert alert-danger">{{ error() }}</div>
+}
+<form [formGroup]="form" (ngSubmit)="save()" class="row g-3" style="max-width: 640px">
+  <div class="col-md-6">
+    <label class="form-label" for="lastName">Nom</label>
+    <input id="lastName" class="form-control" formControlName="lastName"
+           [class.is-invalid]="form.controls.lastName.touched && form.controls.lastName.invalid" />
+    <div class="invalid-feedback">Le nom est obligatoire.</div>
+  </div>
+  <div class="col-md-6">
+    <label class="form-label" for="firstName">Prénom</label>
+    <input id="firstName" class="form-control" formControlName="firstName"
+           [class.is-invalid]="form.controls.firstName.touched && form.controls.firstName.invalid" />
+    <div class="invalid-feedback">Le prénom est obligatoire.</div>
+  </div>
+  <div class="col-12">
+    <label class="form-label" for="rib">RIB (24 chiffres)</label>
+    <input id="rib" class="form-control" formControlName="rib" maxlength="24" inputmode="numeric"
+           [class.is-invalid]="form.controls.rib.touched && form.controls.rib.invalid" />
+    <div class="invalid-feedback">Le RIB doit contenir exactement 24 chiffres.</div>
+  </div>
+  <div class="col-12">
+    <label class="form-label" for="type">Type de personne</label>
+    <select id="type" class="form-select" formControlName="type">
+      <option value="PHYSICAL">Personne physique</option>
+      <option value="LEGAL">Personne morale</option>
+    </select>
+  </div>
+  <div class="col-12 d-flex gap-2">
+    <button class="btn btn-primary" type="submit">Enregistrer</button>
+    <a class="btn btn-outline-secondary" routerLink="/beneficiaries">Annuler</a>
+  </div>
+</form>

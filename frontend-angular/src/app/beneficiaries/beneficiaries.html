@@ -1,0 +1,31 @@
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h2 class="mb-0">Bénéficiaires</h2>
+  <a class="btn btn-primary" routerLink="/beneficiaries/new"><i class="bi bi-plus-lg me-1"></i>Nouveau bénéficiaire</a>
+</div>
+<input class="form-control mb-3" type="search" placeholder="Rechercher par nom ou prénom" (input)="onSearch($any($event.target).value)" />
+@if (error()) {
+  <div class="alert alert-danger">{{ error() }}</div>
+}
+<div class="table-responsive">
+  <table class="table table-striped align-middle">
+    <thead>
+      <tr><th>Nom</th><th>Prénom</th><th>RIB</th><th>Type</th><th class="text-end">Actions</th></tr>
+    </thead>
+    <tbody>
+      @for (b of beneficiaries(); track b.id) {
+        <tr>
+          <td>{{ b.lastName }}</td>
+          <td>{{ b.firstName }}</td>
+          <td class="text-nowrap">{{ b.rib }}</td>
+          <td>{{ b.type === 'PHYSICAL' ? 'Personne physique' : 'Personne morale' }}</td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-primary me-1" [routerLink]="['/beneficiaries/edit', b.id]"><i class="bi bi-pencil"></i></a>
+            <button class="btn btn-sm btn-outline-danger" (click)="remove(b)"><i class="bi bi-trash"></i></button>
+          </td>
+        </tr>
+      } @empty {
+        <tr><td colspan="5" class="text-center text-muted">Aucun bénéficiaire</td></tr>
+      }
+    </tbody>
+  </table>
+</div>

@@ -1,0 +1,44 @@
+<h2 class="mb-3">Nouveau virement</h2>
+@if (error()) {
+  <div class="alert alert-danger">{{ error() }}</div>
+}
+<form [formGroup]="form" (ngSubmit)="save()" class="row g-3" style="max-width: 640px">
+  <div class="col-12">
+    <label class="form-label" for="beneficiaryId">Bénéficiaire</label>
+    <select id="beneficiaryId" class="form-select" formControlName="beneficiaryId"
+            [class.is-invalid]="form.controls.beneficiaryId.touched && form.controls.beneficiaryId.invalid">
+      <option value="">Choisir un bénéficiaire</option>
+      @for (b of beneficiaries(); track b.id) {
+        <option [value]="b.id">{{ b.firstName }} {{ b.lastName }} — {{ b.rib }}</option>
+      }
+    </select>
+    <div class="invalid-feedback">Le bénéficiaire est obligatoire.</div>
+  </div>
+  <div class="col-12">
+    <label class="form-label" for="sourceRib">RIB du compte débité (24 chiffres)</label>
+    <input id="sourceRib" class="form-control" formControlName="sourceRib" maxlength="24" inputmode="numeric"
+           [class.is-invalid]="form.controls.sourceRib.touched && form.controls.sourceRib.invalid" />
+    <div class="invalid-feedback">Le RIB doit contenir exactement 24 chiffres.</div>
+  </div>
+  <div class="col-md-6">
+    <label class="form-label" for="amount">Montant (DH)</label>
+    <input id="amount" type="number" class="form-control" formControlName="amount" step="0.01"
+           [class.is-invalid]="form.controls.amount.touched && form.controls.amount.invalid" />
+    <div class="invalid-feedback">Le montant doit être supérieur à 100 DH.</div>
+  </div>
+  <div class="col-md-6">
+    <label class="form-label" for="type">Type</label>
+    <select id="type" class="form-select" formControlName="type">
+      <option value="NORMAL">Normal</option>
+      <option value="INSTANT">Instantané</option>
+    </select>
+  </div>
+  <div class="col-12">
+    <label class="form-label" for="description">Description</label>
+    <textarea id="description" class="form-control" rows="2" formControlName="description"></textarea>
+  </div>
+  <div class="col-12 d-flex gap-2">
+    <button class="btn btn-primary" type="submit">Envoyer le virement</button>
+    <a class="btn btn-outline-secondary" routerLink="/transfers">Annuler</a>
+  </div>
+</form>

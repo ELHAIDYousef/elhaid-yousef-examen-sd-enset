@@ -1,0 +1,46 @@
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h2 class="mb-0">Virements</h2>
+  <a class="btn btn-primary" routerLink="/transfers/new"><i class="bi bi-plus-lg me-1"></i>Nouveau virement</a>
+</div>
+<select class="form-select mb-3" style="max-width: 280px" (change)="onFilter($any($event.target).value)">
+  <option value="">Tous les statuts</option>
+  @for (s of statuses; track s) {
+    <option [value]="s">{{ s }}</option>
+  }
+</select>
+@if (error()) {
+  <div class="alert alert-danger">{{ error() }}</div>
+}
+<div class="table-responsive">
+  <table class="table table-striped align-middle">
+    <thead>
+      <tr><th>Date</th><th>Bénéficiaire</th><th>Compte débité</th><th class="text-end">Montant</th><th>Type</th><th>Statut</th><th class="text-end">Actions</th></tr>
+    </thead>
+    <tbody>
+      @for (t of transfers(); track t.id) {
+        <tr>
+          <td class="text-nowrap">{{ t.date | date: 'dd/MM/yyyy HH:mm' }}</td>
+          <td>{{ beneficiaryName(t.beneficiaryId) }}</td>
+          <td class="text-nowrap">{{ t.sourceRib }}</td>
+          <td class="text-end text-nowrap">{{ t.amount | number: '1.2-2' }} DH</td>
+          <td>{{ t.type === 'NORMAL' ? 'Normal' : 'Instantané' }}</td>
+          <td><span [class]="'badge ' + badge(t.status)">{{ t.status }}</span></td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-secondary me-1" [routerLink]="['/transfers', t.id]" title="Détails"><i class="bi bi-eye"></i></a>
+            @if (canExecute(t)) {
+              <button class="btn btn-sm btn-success me-1" (click)="change(t, 'EXECUTED')">Exécuter</button>
+            }
+            @if (canReject(t)) {
+              <button class="btn btn-sm btn-danger me-1" (click)="change(t, 'REJECTED')">Rejeter</button>
+            }
+            @if (canCancel(t)) {
+              <button class="btn btn-sm btn-secondary" (click)="change(t, 'CANCELED')">Annuler</button>
+            }
+          </td>
+        </tr>
+      } @empty {
+        <tr><td colspan="7" class="text-center text-muted">Aucun virement</td></tr>
+      }
+    </tbody>
+  </table>
+</div>

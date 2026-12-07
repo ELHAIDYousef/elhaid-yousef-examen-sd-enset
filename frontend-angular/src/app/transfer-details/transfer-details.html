@@ -1,0 +1,29 @@
+<a class="btn btn-sm btn-outline-secondary mb-3" routerLink="/transfers"><i class="bi bi-arrow-left me-1"></i>Retour</a>
+@if (error()) {
+  <div class="alert alert-danger">{{ error() }}</div>
+}
+@if (transfer(); as t) {
+  <h2>Détails du virement</h2>
+  <dl class="row">
+    <dt class="col-sm-3">Identifiant</dt><dd class="col-sm-9">{{ t.id }}</dd>
+    <dt class="col-sm-3">Bénéficiaire</dt><dd class="col-sm-9">{{ t.beneficiaryId }}</dd>
+    <dt class="col-sm-3">Compte débité</dt><dd class="col-sm-9">{{ t.sourceRib }}</dd>
+    <dt class="col-sm-3">Montant</dt><dd class="col-sm-9">{{ t.amount | number: '1.2-2' }} DH</dd>
+    <dt class="col-sm-3">Description</dt><dd class="col-sm-9">{{ t.description }}</dd>
+    <dt class="col-sm-3">Date</dt><dd class="col-sm-9">{{ t.date | date: 'dd/MM/yyyy HH:mm:ss' }}</dd>
+    <dt class="col-sm-3">Type</dt><dd class="col-sm-9">{{ t.type }}</dd>
+    <dt class="col-sm-3">Statut</dt><dd class="col-sm-9">{{ t.status }}</dd>
+  </dl>
+}
+<h3 class="mt-4">Historique des événements</h3>
+<ul class="list-group">
+  @for (e of events(); track e.sequenceNumber) {
+    <li class="list-group-item">
+      <div class="d-flex justify-content-between flex-wrap">
+        <strong>#{{ e.sequenceNumber }} {{ eventName(e) }}</strong>
+        <span class="text-muted">{{ e.timestamp | date: 'dd/MM/yyyy HH:mm:ss' }}</span>
+      </div>
+      <pre class="mb-0 small">{{ e.payload | json }}</pre>
+    </li>
+  }
+</ul>

@@ -365,3 +365,23 @@ curl localhost:8888/query/beneficiaries
 curl localhost:8888/query/transfers/status/PENDING
 curl -G localhost:8888/chat --data-urlencode "query=Quels sont mes bénéficiaires ?"
 ```
+
+## 7. frontend-angular (Angular 21)
+
+Application web **responsive** (Bootstrap 5, la barre de navigation se replie sur mobile), port **4200**. Tous les appels passent par la passerelle `http://localhost:8888`. Composants standalone, `inject()`, signaux, formulaires réactifs, `LoadingService` + `loading.interceptor.ts`.
+
+| Page | Route | Contenu |
+|---|---|---|
+| Bénéficiaires | `/beneficiaries` | liste, recherche par nom, modification, suppression avec confirmation |
+| Nouveau / modifier | `/beneficiaries/new`, `/beneficiaries/edit/:id` | formulaire (RIB = 24 chiffres), erreur du serveur affichée |
+| Virements | `/transfers` | liste, filtre par statut, badges colorés, boutons Exécuter / Rejeter / Annuler affichés seulement si la transition est permise |
+| Nouveau virement | `/transfers/new` | bénéficiaire choisi dans la liste, RIB débité, montant > 100, type, description |
+| Détails | `/transfers/:id` | données du virement et historique des événements (`/commands/transfers/events/{id}`) |
+| Assistant | `/chatbot` | question au chatbot, réponse en flux (`/chatStream`) rendue en Markdown (`ngx-markdown`) |
+
+```bash
+cd frontend-angular
+npm install
+npx ng serve        # http://localhost:4200
+npx ng build
+```
