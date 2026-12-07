@@ -27,3 +27,190 @@ Preuve de concept (POC) d'une application web permettant aux clients d'une banqu
 ```bash
 ./mvnw clean package -DskipTests
 ```
+
+## 2. Architecture technique et diagramme de classes global
+
+### 2.1 Architecture technique
+
+```mermaid
+flowchart TB
+    WEB["Navigateur Web / Mobile<br/>Angular 21 · :4200"]
+
+    subgraph DC["Docker Compose"]
+        GW["gateway-service · :8888<br/>Spring Cloud Gateway (réactif)"]
+        DS["discovery-service · :8761<br/>Eureka Server"]
+        CS["config-service · :9999<br/>Spring Cloud Config"]
+        CR[("config-repo")]
+        BS["beneficiary-service · :8081<br/>commande + lecture + serveur MCP"]
+        TS["transfer-service · :8082<br/>commande + lecture + serveur MCP"]
+        CB["chat-bot-service · :8083<br/>EbankAIAgent + client MCP"]
+        AX["Axon Server · :8024 / :8124<br/>Command Bus · Event Bus · Query Bus · Event Store"]
+        DB1[("PostgreSQL<br/>beneficiary_db")]
+        DB2[("PostgreSQL<br/>transfer_db")]
+    end
+
+    LLM["LLM OpenAI<br/>clé API dans .env"]
+
+    WEB -->|"REST / JSON"| GW
+    GW -.->|"découverte"| DS
+    GW -.->|"configuration"| CS
+    CS --- CR
+    GW --> BS
+    GW --> TS
+    GW -->|"/chat/**"| CB
+    BS <==>|"MCP"| CB
+    TS <==>|"MCP"| CB
+    CB --> LLM
+    BS --> DB1
+    TS --> DB2
+    BS <-->|"gRPC"| AX
+    TS <-->|"gRPC"| AX
+```
+
+| Composant | Port | Rôle | Technologie |
+|---|---|---|---|
+| frontend-angular | 4200 | Interface web (responsive, utilisable sur mobile) | Angular 21, Bootstrap |
+| gateway-service | 8888 | Point d'entrée unique, routage vers les micro-services, CORS | Spring Cloud Gateway (version réactive, WebFlux) |
+| discovery-service | 8761 | Enregistrement et découverte des micro-services | Eureka Server |
+| config-service | 9999 | Configuration centralisée (fichiers de `config-repo/`) | Spring Cloud Config Server |
+| beneficiary-service | 8081 | Gestion des bénéficiaires (CQRS + Event Sourcing) + serveur MCP | Spring Boot, Axon Framework, Spring AI MCP Server |
+| transfer-service | 8082 | Gestion des virements (CQRS + Event Sourcing) + serveur MCP | Spring Boot, Axon Framework, Spring AI MCP Server |
+| chat-bot-service | 8083 | Assistant conversationnel, interroge la partie lecture via MCP | Spring AI (OpenAI, MCP Client) |
+| Axon Server | 8024 / 8124 | Broker de messages (commandes, événements, requêtes) + Event Store | Axon Server |
+| PostgreSQL | 5432 | Bases de lecture : `beneficiary_db`, `transfer_db` | PostgreSQL |
+| pgAdmin | 5050 | Administration de PostgreSQL | pgAdmin 4 |
+
+**Choix clés**
+- **Écriture** : l'état des agrégats est reconstruit à partir des événements stockés dans l'**Event Store** d'Axon Server (Event Sourcing).
+- **Lecture** : chaque service projette ses événements dans sa propre base PostgreSQL (CQRS).
+- Les micro-services communiquent **de manière asynchrone via Axon Server** (gRPC) : aucun appel HTTP direct entre services métier.
+- Le chatbot n'accède qu'à la **partie lecture** : les outils MCP passent par le `QueryGateway`.
+- La clé de l'API OpenAI est stockée dans un fichier **`.env`** (non versionné).
+
+### 2.2 Flux CQRS dans un micro-service
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant CC as BeneficiaryCommandController
+    participant AX as Axon Server
+    participant AG as BeneficiaryAggregate
+    participant EH as BeneficiaryEventHandler
+    participant DB as PostgreSQL
+    participant QH as BeneficiaryQueryHandler
+    participant QC as BeneficiaryQueryController
+
+    C->>CC: POST /commands/beneficiaries/create
+    CC->>AX: CommandGateway.send(CreateBeneficiaryCommand)
+    AX->>AG: @CommandHandler (vérification du RIB)
+    AG->>AX: apply(BeneficiaryCreatedEvent) → Event Store
+    AX-->>C: id du bénéficiaire
+    AX->>EH: @EventHandler(BeneficiaryCreatedEvent)
+    EH->>DB: save(Beneficiary)
+    C->>QC: GET /query/beneficiaries/all
+    QC->>AX: QueryGateway.query(GetAllBeneficiariesQuery)
+    AX->>QH: @QueryHandler
+    QH->>DB: findAll()
+    QH-->>C: liste des bénéficiaires (JSON)
+```
+
+### 2.3 Diagramme de classes global
+
+```mermaid
+classDiagram
+    direction LR
+    class PersonType {
+        <<enumeration>>
+        PHYSICAL
+        LEGAL
+    }
+    class BeneficiaryAggregate {
+        <<Aggregate>>
+        -String beneficiaryId
+        -String lastName
+        -String firstName
+        -String rib
+        -PersonType type
+        +BeneficiaryAggregate(CreateBeneficiaryCommand cmd)
+        +handle(UpdateBeneficiaryCommand cmd) void
+        +handle(DeleteBeneficiaryCommand cmd) void
+        -checkRibWithBankService(String rib) boolean
+    }
+    class Beneficiary {
+        <<Entity>>
+        -String id
+        -String lastName
+        -String firstName
+        -String rib
+        -PersonType type
+    }
+    class TransferType {
+        <<enumeration>>
+        NORMAL
+        INSTANT
+    }
+    class TransferStatus {
+        <<enumeration>>
+        PENDING
+        EXECUTED
+        REJECTED
+        CANCELED
+        +canTransitionTo(TransferStatus next) boolean
+    }
+    class TransferAggregate {
+        <<Aggregate>>
+        -String transferId
+        -String beneficiaryId
+        -String sourceRib
+        -double amount
+        -String description
+        -Instant date
+        -TransferType type
+        -TransferStatus status
+        +TransferAggregate(CreateTransferCommand cmd)
+        +handle(UpdateTransferStatusCommand cmd) void
+        -getAccountBalance(String rib) double
+    }
+    class Transfer {
+        <<Entity>>
+        -String id
+        -String beneficiaryId
+        -String sourceRib
+        -double amount
+        -String description
+        -Instant date
+        -TransferType type
+        -TransferStatus status
+    }
+    BeneficiaryAggregate ..> Beneficiary : événements → projection
+    TransferAggregate ..> Transfer : événements → projection
+    Beneficiary --> PersonType
+    Transfer --> TransferType
+    Transfer --> TransferStatus
+    Transfer "0..*" --> "1" Beneficiary : beneficiaryId
+```
+
+- **«Aggregate»** = modèle d'écriture (état reconstruit depuis l'Event Store). **«Entity»** = modèle de lecture (table PostgreSQL).
+- `Transfer.beneficiaryId` est une **référence logique** vers un bénéficiaire d'un autre micro-service (pas de clé étrangère : chaque service a sa propre base).
+
+| Énoncé | Code |
+|---|---|
+| nom, prénom, RIB, type de personne (physique / morale) | `lastName`, `firstName`, `rib`, `PersonType` (`PHYSICAL` / `LEGAL`) |
+| identifiant du bénéficiaire, RIB du compte débité, montant, description, date | `beneficiaryId`, `sourceRib`, `amount`, `description`, `date` |
+| type (normal / instantané), état | `TransferType` (`NORMAL` / `INSTANT`), `TransferStatus` (`PENDING`, `EXECUTED`, `REJECTED`, `CANCELED`) |
+
+### 2.4 Commandes, événements et requêtes
+
+| Service | Commande | Événement | Règles métier |
+|---|---|---|---|
+| beneficiary-service | `CreateBeneficiaryCommand` | `BeneficiaryCreatedEvent` | nom, prénom et type obligatoires ; RIB valide (24 chiffres + validation simulée par une méthode privée) |
+| beneficiary-service | `UpdateBeneficiaryCommand` | `BeneficiaryUpdatedEvent` | mêmes règles ; bénéficiaire non supprimé |
+| beneficiary-service | `DeleteBeneficiaryCommand` | `BeneficiaryDeletedEvent` | bénéficiaire non déjà supprimé |
+| transfer-service | `CreateTransferCommand` | `TransferCreatedEvent` (état `PENDING`) | montant > 100 DH ; solde du compte débité ≥ montant (vérification simulée par une méthode privée) |
+| transfer-service | `UpdateTransferStatusCommand` | `TransferStatusUpdatedEvent` | transition d'état autorisée (voir question 4) |
+
+| Service | Requêtes |
+|---|---|
+| beneficiary-service | `GetAllBeneficiariesQuery`, `GetBeneficiaryByIdQuery`, `SearchBeneficiariesQuery` |
+| transfer-service | `GetAllTransfersQuery`, `GetTransferByIdQuery`, `GetTransfersByBeneficiaryQuery`, `GetTransfersByStatusQuery` |
