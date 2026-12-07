@@ -329,3 +329,39 @@ curl -G localhost:8083/chat --data-urlencode "query=Quels sont mes bénéficiair
 curl -G localhost:8083/chat --data-urlencode "query=Combien de virements ont le statut EXECUTED ?"
 ```
 Lancer d'abord `beneficiary-service` et `transfer-service` : le chatbot s'y connecte au démarrage.
+
+## 6. Spring Cloud : discovery, gateway et configuration
+
+| Service | Port | Rôle |
+|---|---|---|
+| `discovery-service` | 8761 | Serveur **Eureka** : annuaire des micro-services (http://localhost:8761) |
+| `config-service` | 9999 | **Spring Cloud Config Server** (profil `native`) : sert les fichiers du dossier `config-repo/` |
+| `gateway-service` | 8888 | **Spring Cloud Gateway réactif** : point d'entrée unique, avec CORS pour `http://localhost:4200` |
+
+**Configuration centralisée.** Le dossier `config-repo/` contient `application.properties` (commun) et un fichier par service avec ses profils `-dev` / `-prod` (`beneficiary-service`, `transfer-service`, `chat-bot-service`). Chaque valeur a une valeur par défaut `${VARIABLE:défaut}`, donc une variable d'environnement (Docker) garde la priorité. Les services lisent leur configuration avec `spring.config.import=optional:configserver:...` et s'enregistrent dans Eureka. Les classes `config/BeneficiaryConfigParams` et `config/TransferConfigParams` (`@ConfigurationProperties`) lisent les paramètres, visibles sur `/testConfig1` et `/testConfig2`.
+
+**Routes de la passerelle** (`application.yml`, étape 1 : routes statiques, puis étape 2 : routes dynamiques par Eureka) :
+
+| Chemin | Service |
+|---|---|
+| `/commands/beneficiaries/**`, `/query/beneficiaries/**` | `BENEFICIARY-SERVICE` |
+| `/commands/transfers/**`, `/query/transfers/**` | `TRANSFER-SERVICE` |
+| `/chat`, `/chatStream` | `CHAT-BOT-SERVICE` |
+| `/<nom-du-service>/**` | route dynamique (ex. `/beneficiary-service/query/beneficiaries`) |
+
+**Lancer** (chaque service depuis le dossier de son module, dans cet ordre : discovery, config, beneficiary, transfer, gateway, chat-bot) :
+```bash
+docker compose up -d
+./mvnw -q -DskipTests package
+cd discovery-service && java -jar target/discovery-service-0.0.1-SNAPSHOT.jar
+```
+
+**Tests :**
+```bash
+curl localhost:8761/eureka/apps -H 'Accept: application/json'
+curl localhost:9999/beneficiary-service/dev
+curl localhost:8081/testConfig2
+curl localhost:8888/query/beneficiaries
+curl localhost:8888/query/transfers/status/PENDING
+curl -G localhost:8888/chat --data-urlencode "query=Quels sont mes bénéficiaires ?"
+```
