@@ -37,9 +37,9 @@ public class BeneficiaryQueryService {
     }
 
     @McpTool(name = "searchBeneficiaries",
-            description = "Search beneficiaries whose last name or first name contains a keyword, ignoring case")
+            description = "Search beneficiaries by a first name, a last name or a full name (first name + last name, in either order), ignoring case")
     public List<Beneficiary> searchBeneficiaries(
-            @McpToolParam(description = "The keyword to look for in the last name or the first name", required = true) String keyword) {
+            @McpToolParam(description = "A first name, a last name or a full name, for example Sara, Alaoui or Sara Alaoui", required = true) String keyword) {
         return queryGateway.query(new SearchBeneficiariesQuery(keyword), ResponseTypes.multipleInstancesOf(Beneficiary.class)).join();
     }
 }

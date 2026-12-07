@@ -33,7 +33,6 @@ public class BeneficiaryQueryHandler {
 
     @QueryHandler
     public List<Beneficiary> on(SearchBeneficiariesQuery query) {
-        return beneficiaryRepository.findByLastNameContainingIgnoreCaseOrFirstNameContainingIgnoreCase(
-                query.getKeyword(), query.getKeyword());
+        return beneficiaryRepository.search(query.getKeyword().trim());
     }
 }
