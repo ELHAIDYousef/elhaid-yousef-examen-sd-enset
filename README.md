@@ -472,3 +472,11 @@ cd frontend-angular && npm install && npx ng serve
 **Principaux endpoints (via la passerelle) :** `POST /commands/beneficiaries/create`, `GET /query/beneficiaries`, `POST /commands/transfers/create`, `PUT /commands/transfers/status/{id}`, `GET /query/transfers`, `GET /chat?query=`, `GET /chatStream?query=`.
 
 RIB valides : `012345678901234567890104`, `123456789012345678901234` (ce dernier a un solde simulé de 500 DH).
+
+---
+
+**Réalisé par :** Yousef ELHAID  
+Élève ingénieur en 3ᵉ année — Génie Logiciel et Systèmes d'Information Distribués (GLSID)  
+École Normale Supérieure de l'Enseignement Technique (ENSET) Mohammedia — Université Hassan II de Casablanca  
+Encadrant : Pr. Mohamed YOUSSFI — Année universitaire 2026–2027  
+GitHub : [ELHAIDYousef](https://github.com/ELHAIDYousef)
