@@ -302,3 +302,30 @@ curl -X POST localhost:8082/commands/transfers/create -H 'Content-Type: applicat
 curl -X PUT localhost:8082/commands/transfers/status/{id} -H 'Content-Type: application/json' -d '{"status":"EXECUTED"}'
 curl localhost:8082/query/transfers/status/EXECUTED
 ```
+
+## 5. chat-bot-service (Spring AI + MCP)
+
+Assistant conversationnel, port **8083**. Il lit les données des services métier **uniquement par leur côté lecture**, grâce au protocole **MCP** (Model Context Protocol, transport *streamable HTTP*).
+
+- **Serveurs MCP** : `beneficiary-service` et `transfer-service` exposent leurs outils sur `/mcp`. Les outils sont les méthodes de `query/services/BeneficiaryQueryService` et `TransferQueryService` (annotées `@McpTool`), qui passent par le `QueryGateway` d'Axon : aucun outil ne peut modifier une donnée.
+- **Client MCP + LLM** : `agent/EbankAIAgent` utilise un `ChatClient` (OpenAI, modèle `gpt-4o` par défaut), une mémoire de conversation (`MessageChatMemoryAdvisor`), les outils MCP (`ToolCallbackProvider`) et un prompt système en français.
+- La clé `OPENAI_API_KEY` est lue dans le fichier `.env` (ignoré par Git). Copier `.env.example` en `.env` et renseigner la clé.
+
+| Outil MCP | Service | Rôle |
+|---|---|---|
+| `getAllBeneficiaries`, `getBeneficiaryById`, `searchBeneficiaries` | beneficiary-service | Lire les bénéficiaires |
+| `getAllTransfers`, `getTransferById`, `getTransfersByBeneficiary`, `getTransfersByStatus` | transfer-service | Lire les virements |
+
+| Méthode | URL | Rôle |
+|---|---|---|
+| GET | `/chat?query=` | Réponse complète (`text/plain`) |
+| GET | `/chatStream?query=` | Réponse en flux (`text/event-stream`) |
+
+**Tests :**
+```bash
+npx -y @modelcontextprotocol/inspector --cli http://localhost:8081/mcp --transport http --method tools/list
+npx -y @modelcontextprotocol/inspector --cli http://localhost:8082/mcp --transport http --method tools/list
+curl -G localhost:8083/chat --data-urlencode "query=Quels sont mes bénéficiaires ?"
+curl -G localhost:8083/chat --data-urlencode "query=Combien de virements ont le statut EXECUTED ?"
+```
+Lancer d'abord `beneficiary-service` et `transfer-service` : le chatbot s'y connecte au démarrage.
